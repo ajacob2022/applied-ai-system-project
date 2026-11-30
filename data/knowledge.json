@@ -1,0 +1,17 @@
+[
+  {"id": "workout", "text": "workout gym lifting weights running cardio training pump hype push hard sweat exercise", "mood": "intense", "energy": 0.92, "likes_acoustic": false},
+  {"id": "study", "text": "study studying homework reading library exam focus concentrate quiet background", "genre": "lofi", "mood": "focused", "energy": 0.4, "likes_acoustic": true},
+  {"id": "coding", "text": "coding programming late night debugging work desk background beats chill", "genre": "lofi", "mood": "chill", "energy": 0.42},
+  {"id": "sleep", "text": "sleep sleeping bedtime wind down calm soft peaceful night rest relax", "genre": "classical", "mood": "peaceful", "energy": 0.18, "likes_acoustic": true},
+  {"id": "meditation", "text": "meditation meditate yoga breathing mindful calm space floating ambient", "genre": "ambient", "mood": "chill", "energy": 0.25, "likes_acoustic": true},
+  {"id": "party", "text": "party dance dancing club rave festival friends celebrate loud", "genre": "edm", "mood": "euphoric", "energy": 0.95, "likes_acoustic": false},
+  {"id": "morning", "text": "morning sunshine wake up bright cheerful upbeat happy start day good mood", "genre": "pop", "mood": "happy", "energy": 0.8},
+  {"id": "roadtrip", "text": "road trip driving drive car highway cruise night drive neon retro", "genre": "synthwave", "mood": "moody", "energy": 0.75},
+  {"id": "heartbreak", "text": "heartbreak breakup sad crying lonely miss rainy blue down", "genre": "blues", "mood": "sad", "energy": 0.33, "likes_acoustic": true},
+  {"id": "date", "text": "date dinner romantic love candlelight slow smooth evening partner", "genre": "r&b", "mood": "romantic", "energy": 0.52},
+  {"id": "coffee", "text": "coffee cafe coffee shop brunch sunday relaxed mellow cozy", "genre": "jazz", "mood": "relaxed", "energy": 0.37, "likes_acoustic": true},
+  {"id": "angry", "text": "angry rage mad frustrated vent scream aggressive heavy loud", "genre": "metal", "mood": "angry", "energy": 0.97, "likes_acoustic": false},
+  {"id": "beach", "text": "beach summer island sun vacation pool tropical laid back", "genre": "reggae", "mood": "relaxed", "energy": 0.58},
+  {"id": "hometown", "text": "home hometown nostalgic memories country back roads family old times", "genre": "country", "mood": "nostalgic", "energy": 0.55, "likes_acoustic": true},
+  {"id": "confidence", "text": "confident swagger boss hustle grind walk in motivated street", "genre": "hip hop", "mood": "confident", "energy": 0.78}
+]

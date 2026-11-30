@@ -1,53 +1,40 @@
-# 🎵 Music Recommender Simulation
+# 🎵 VibeFinder 2.0: A RAG Music Assistant
 
-## Project Summary
+## Original Project
 
-VibeFinder 1.0 is a small content-based music recommender written in Python. It loads an 18-song catalog from a CSV file, compares every song to a user's taste profile (favorite genre, favorite mood, target energy, and optionally a liking for acoustic sound), gives each song a score with a list of reasons, and prints the top 5 matches in the terminal.
+This project extends **VibeFinder 1.0 (Music Recommender Simulation)** from Modules 1-3. VibeFinder 1.0 was a content-based recommender that loaded an 18-song CSV catalog and scored every song against a hand-written user profile (favorite genre, mood, target energy, and acoustic preference). It printed the top 5 songs with reasons, but the user had to type an exact profile dictionary, so it could not understand a plain request like "something for the gym."
 
----
+## Title and Summary
 
-## How The System Works
+**VibeFinder 2.0** lets you describe what you want in plain English ("chill music for studying for my exam") and returns the top 5 songs, the reasons each one was picked, which knowledge documents were used, and a confidence score. It uses **Retrieval-Augmented Generation (RAG)**: before answering, it retrieves the most relevant "vibe" documents from a custom knowledge base, turns them into a listening profile, then retrieves and ranks songs from the catalog. The final answer is built only from what was retrieved, so it never recommends a song that isn't in the catalog.
 
-Real platforms like Spotify and YouTube mix two ideas. **Collaborative filtering** looks at the behavior of many users (likes, skips, replays, playlist adds, follows) and recommends what similar listeners enjoyed. **Content-based filtering** looks at the songs themselves (genre, mood, tempo, energy, acousticness) and recommends tracks that resemble what a user already likes. Big apps combine both with huge amounts of data. My version is purely content-based: it only uses song attributes and one user profile, and it prioritizes genre first, then mood, then how close the energy level is.
+It matters because real users describe moods and activities, not feature vectors. Retrieval is the bridge between how people talk and what the recommender understands.
 
-**Song features used:** `genre`, `mood`, `energy`, `acousticness` (the CSV also stores `tempo_bpm`, `valence`, and `danceability`).
+## Architecture Overview
 
-**UserProfile features used:** `favorite_genre` / `genre`, `favorite_mood` / `mood`, `target_energy` / `energy`, `likes_acoustic`.
+![Architecture](assets/architecture.png)
 
-### Algorithm Recipe
+Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd)
 
-| Rule | Points |
-|---|---|
-| Genre matches the user's genre | +2.0 |
-| Mood matches the user's mood | +1.0 |
-| Energy similarity | +1.0 × (1 − \|song energy − target energy\|) |
-| Acoustic fit (only if the profile sets `likes_acoustic`) | +0.5 × acousticness (or 1 − acousticness if they dislike acoustic) |
+1. **Input guardrail** (`validate_query`) rejects empty, number-only, or overly long requests.
+2. **Retriever** (`retrieve`) compares the request to 15 vibe documents in `data/knowledge.json` using bag-of-words cosine similarity and keeps matches above 0.15.
+3. **Profile builder** (`build_profile`) uses genre/mood words typed directly by the user first, then fills in genre, mood, energy (similarity-weighted average), and acoustic preference from the retrieved documents. If nothing is found, the request is refused instead of guessed.
+4. **Recommender** (`score_song`, `recommend_songs` from VibeFinder 1.0) scores the catalog in `data/songs.csv` against the profile.
+5. **Confidence scorer** averages retrieval strength and how close the top song is to a perfect match. Below 0.5 the answer includes a warning.
+6. **Answer composer** writes the response using only the retrieved documents and songs.
+7. **Logging** records every query, retrieval result, profile, rejection, and confidence to `logs/vibefinder.log`.
+8. **Testing**: `pytest` unit tests check the retriever and guardrails, and `src/evaluate.py` runs a fixed set of inputs (baseline vs. RAG) whose table I review by hand.
 
-The energy rule rewards songs that are *close* to the target instead of simply higher or lower. The **scoring rule** judges one song at a time; the **ranking rule** applies it to every song in the catalog, sorts by score from highest to lowest, and keeps the top k. You need both: a score alone doesn't tell you what to show first, and a ranking needs a score to sort by.
+## Setup Instructions
 
-### Data Flow
+1. Clone the repo and enter it:
 
-```
-User prefs (genre, mood, energy)
-        |
-        v
-Load data/songs.csv  ->  for each song: score_song() -> (score, reasons)
-        |
-        v
-sorted(..., reverse=True)  ->  Top K recommendations with reasons
-```
+   ```bash
+   git clone https://github.com/ajacob2022/applied-ai-system-project.git
+   cd applied-ai-system-project
+   ```
 
-### Expected Biases
-
-Genre is worth twice as much as mood, so the system may over-prioritize genre and ignore great songs that match the user's mood. Exact string matching also means "indie pop" gets no genre credit for a "pop" fan.
-
----
-
-## Getting Started
-
-### Setup
-
-1. Create a virtual environment (optional but recommended):
+2. (Optional) Create a virtual environment:
 
    ```bash
    python -m venv .venv
@@ -55,78 +42,185 @@ Genre is worth twice as much as mood, so the system may over-prioritize genre an
    .venv\Scripts\activate         # Windows
    ```
 
-2. Install dependencies
+3. Install dependencies (only `pytest`; the app uses the Python standard library and needs no API key):
 
-```bash
-pip install -r requirements.txt
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. Run the assistant with a request, or with no arguments for interactive mode:
+
+   ```bash
+   python -m src.main "chill music for studying"
+   python -m src.main
+   ```
+
+5. Run the tests and the evaluation harness:
+
+   ```bash
+   pytest
+   python -m src.evaluate
+   ```
+
+## Sample Interactions
+
+### 1. Activity request (RAG fills in mood and energy)
+
+```
+$ python -m src.main "I need something to lift weights to at the gym"
+You asked for: "I need something to lift weights to at the gym"
+Matched vibes: workout (0.25)
+Built profile: likes_acoustic=False, mood=intense, energy=0.92
+Top picks:
+  1. Gym Hero by Max Pulse [pop/intense] score 2.46 - mood match (+1.0), energy similarity (+0.99), acoustic fit (+0.47)
+  2. Storm Runner by Voltline [rock/intense] score 2.44 - mood match (+1.0), energy similarity (+0.99), acoustic fit (+0.45)
+  3. Neon Overdrive by Pulse Arcade [edm/euphoric] score 1.45 - energy similarity (+0.96), acoustic fit (+0.48)
+  4. Iron Verdict by Graveshift [metal/angry] score 1.42 - energy similarity (+0.94), acoustic fit (+0.48)
+  5. Sunrise City by Neon Echo [pop/happy] score 1.31 - energy similarity (+0.90), acoustic fit (+0.41)
+Confidence: 0.74
 ```
 
-3. Run the app:
-
-```bash
-python -m src.main
-```
-
-### Running Tests
-
-```bash
-pytest
-```
-
----
-
-## Sample Recommendation Output
-
-Default "pop / happy" profile:
+### 2. Mood + activity request (two documents retrieved)
 
 ```
-Loaded songs: 18
-
-============================================================
-Profile: High-Energy Pop  {'genre': 'pop', 'mood': 'happy', 'energy': 0.8}
-============================================================
-1. Sunrise City by Neon Echo  [pop/happy]
-   Score: 3.98
-   Reasons: genre match (+2.0), mood match (+1.0), energy similarity (+0.98)
-2. Gym Hero by Max Pulse  [pop/intense]
-   Score: 2.87
-   Reasons: genre match (+2.0), energy similarity (+0.87)
-3. Rooftop Lights by Indigo Parade  [indie pop/happy]
-   Score: 1.96
-   Reasons: mood match (+1.0), energy similarity (+0.96)
-4. Concrete Crown by Block Theory  [hip hop/confident]
-   Score: 0.98
-   Reasons: energy similarity (+0.98)
-5. Night Drive Loop by Neon Echo  [synthwave/moody]
-   Score: 0.95
-   Reasons: energy similarity (+0.95)
+$ python -m src.main "chill music for studying for my exam"
+You asked for: "chill music for studying for my exam"
+Matched vibes: study (0.32), coding (0.16)
+Built profile: likes_acoustic=True, genre=lofi, mood=chill, energy=0.41
+Top picks:
+  1. Library Rain by Paper Lanterns [lofi/chill] score 4.37 - genre match (+2.0), mood match (+1.0), energy similarity (+0.94), acoustic fit (+0.43)
+  2. Midnight Coding by LoRoom [lofi/chill] score 4.35 - genre match (+2.0), mood match (+1.0), energy similarity (+0.99), acoustic fit (+0.35)
+  3. Focus Flow by LoRoom [lofi/focused] score 3.38 - genre match (+2.0), energy similarity (+0.99), acoustic fit (+0.39)
+  4. Spacewalk Thoughts by Orbit Bloom [ambient/chill] score 2.33 - mood match (+1.0), energy similarity (+0.87), acoustic fit (+0.46)
+  5. Coffee Shop Stories by Slow Stereo [jazz/relaxed] score 1.41 - energy similarity (+0.96), acoustic fit (+0.45)
+Confidence: 0.99
 ```
 
-Output for all tested profiles is in the [Model Card](model_card.md#7-evaluation).
+### 3. Emotional request
 
----
+```
+$ python -m src.main "sad songs after a breakup"
+You asked for: "sad songs after a breakup"
+Matched vibes: heartbreak (0.33)
+Built profile: likes_acoustic=True, genre=blues, mood=sad, energy=0.33
+Top picks:
+  1. Rainy Window Blues by Otis Gray [blues/sad] score 4.40 - genre match (+2.0), mood match (+1.0), energy similarity (+1.00), acoustic fit (+0.40)
+  2. Library Rain by Paper Lanterns [lofi/chill] score 1.41 - energy similarity (+0.98), acoustic fit (+0.43)
+  3. Spacewalk Thoughts by Orbit Bloom [ambient/chill] score 1.41 - energy similarity (+0.95), acoustic fit (+0.46)
+  4. Coffee Shop Stories by Slow Stereo [jazz/relaxed] score 1.41 - energy similarity (+0.96), acoustic fit (+0.45)
+  5. Moonlit Sonata Redux by Clara Vey [classical/peaceful] score 1.33 - energy similarity (+0.85), acoustic fit (+0.48)
+Confidence: 0.99
+```
 
-## Experiments You Tried
+### 4. Guardrails
 
-- **Expanded the dataset** from 10 to 18 songs, adding hip hop, r&b, country, edm, classical, metal, blues, and reggae.
-- **Weight shift:** halved genre (2.0 → 1.0) and doubled energy (1.0 → 2.0). For the pop/happy profile, Rooftop Lights (indie pop, happy) jumped above Gym Hero (pop, intense). That felt more accurate, since a happy listener probably prefers a happy song over a workout track. The results became different and slightly better for mood, but songs with no genre or mood match also crept closer to the top.
-- **Edge cases:** a "high energy + sad" profile and an unknown genre ("k-pop") profile. See the model card for details.
+```
+$ python -m src.main ""
+Error: Please describe what you want to listen to.
 
----
+$ python -m src.main "asdfgh qwerty"
+Error: I couldn't connect that request to any genre, mood, or activity. Try something like 'chill music for studying'.
+```
 
-## Limitations and Risks
+### Log excerpt (`logs/vibefinder.log`)
 
-- It only works on a tiny 18-song catalog.
-- It does not understand lyrics, language, or listening history.
-- Genre is matched by exact text, so related genres ("pop" vs. "indie pop") get no credit.
-- Genre is weighted heavily, which can trap users in a filter bubble.
+```
+INFO Query='I need something to lift weights to at the gym' retrieved=[('workout', 0.25)] profile={'likes_acoustic': False, 'mood': 'intense', 'energy': 0.92}
+INFO Top pick=Gym Hero confidence=0.74
+INFO Query='chill music for studying for my exam' retrieved=[('study', 0.32), ('coding', 0.16)] profile={'likes_acoustic': True, 'genre': 'lofi', 'mood': 'chill', 'energy': 0.41}
+INFO Top pick=Library Rain confidence=0.99
+WARNING Rejected input '': Please describe what you want to listen to.
+```
 
----
+## Design Decisions
+
+- **Local retrieval instead of an LLM API.** A small cosine-similarity retriever over a hand-written knowledge base runs with no API key, no cost, and gives the same output every time, so anyone can reproduce the results above. The trade-off is that it only understands words that appear in the knowledge base.
+- **Retrieval drives the profile, not just the printout.** The retrieved documents decide the genre, mood, energy, and acoustic preference used for scoring, so removing retrieval changes the recommendations (see the baseline comparison below).
+- **Direct keywords win over retrieval.** If the user types a real genre or mood ("rock for the gym"), it overrides what the documents suggest, because the user's own words are the strongest signal.
+- **Refuse rather than guess.** If nothing is retrieved and no genre or mood is mentioned, the system returns an error instead of a random list.
+- **Reused the VibeFinder 1.0 scorer unchanged.** The original `score_song` and `recommend_songs` are the second retrieval step, which kept the change small and kept the original tests passing.
+
+## Testing Summary
+
+**Unit tests:** 13 out of 13 pass (`pytest`).
+
+```
+tests/test_assistant.py::test_retrieval_finds_workout_doc PASSED
+tests/test_assistant.py::test_retrieved_docs_shape_profile PASSED
+tests/test_assistant.py::test_direct_keyword_overrides_retrieval PASSED
+tests/test_assistant.py::test_recommendations_only_come_from_catalog PASSED
+tests/test_assistant.py::test_confidence_is_between_zero_and_one PASSED
+tests/test_assistant.py::test_validate_rejects_bad_input[empty] PASSED
+tests/test_assistant.py::test_validate_rejects_bad_input[spaces] PASSED
+tests/test_assistant.py::test_validate_rejects_bad_input[digits] PASSED
+tests/test_assistant.py::test_validate_rejects_bad_input[too_long] PASSED
+tests/test_assistant.py::test_unknown_request_is_refused PASSED
+tests/test_assistant.py::test_low_confidence_adds_warning PASSED
+tests/test_recommender.py::test_recommend_returns_songs_sorted_by_score PASSED
+tests/test_recommender.py::test_explain_recommendation_returns_non_empty_string PASSED
+============================== 13 passed ==============================
+```
+
+**Evaluation harness (`python -m src.evaluate`):** runs 12 fixed inputs with retrieval turned off (baseline) and on (RAG).
+
+```
+=== Baseline (no retrieval) ===
+Query                                            Top pick                Conf  Result
+'I need something to lift weights to at the...'  (rejected)              0.00  FAIL
+'chill music for studying for my exam'           Library Rain            1.00  PASS
+'sad songs after a breakup'                      Rainy Window Blues      1.00  PASS
+'romantic dinner date'                           Velvet Hours            1.00  PASS
+'help me fall asleep'                            (rejected)              0.00  FAIL
+'party with friends tonight'                     (rejected)              0.00  FAIL
+'long night drive on the highway'                (rejected)              0.00  FAIL
+'happy pop'                                      Sunrise City            1.00  PASS
+''                                               (rejected)              0.00  PASS
+'12345'                                          (rejected)              0.00  PASS
+'asdfgh qwerty'                                  (rejected)              0.00  PASS
+'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...'  (rejected)              0.00  PASS
+Summary: 8/12 passed, average confidence 1.00
+
+=== VibeFinder 2.0 (RAG) ===
+Query                                            Top pick                Conf  Result
+'I need something to lift weights to at the...'  Gym Hero                0.74  PASS
+'chill music for studying for my exam'           Library Rain            0.99  PASS
+'sad songs after a breakup'                      Rainy Window Blues      0.99  PASS
+'romantic dinner date'                           Velvet Hours            1.00  PASS
+'help me fall asleep'                            (rejected)              0.00  FAIL
+'party with friends tonight'                     Neon Overdrive          1.00  PASS
+'long night drive on the highway'                Night Drive Loop        1.00  PASS
+'happy pop'                                      Sunrise City            1.00  PASS
+''                                               (rejected)              0.00  PASS
+'12345'                                          (rejected)              0.00  PASS
+'asdfgh qwerty'                                  (rejected)              0.00  PASS
+'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...'  (rejected)              0.00  PASS
+Summary: 11/12 passed, average confidence 0.96
+```
+
+**Human evaluation of the RAG run:**
+
+| Test Input | Evaluation Criteria | Result |
+|---|---|---|
+| "I need something to lift weights to at the gym" | Top pick is high-energy and intense | Pass (Gym Hero) |
+| "chill music for studying for my exam" | Top 3 are calm lofi tracks | Pass |
+| "sad songs after a breakup" | Top pick is sad and low energy | Pass (Rainy Window Blues) |
+| "help me fall asleep" | Returns calm, quiet songs | Fail: "asleep" doesn't match "sleep", so it was refused |
+| "sad metal" | Flags the contradiction | Fail: confidence stayed 0.77 even though no song is both sad and metal |
+| Empty input | Handled gracefully | Pass |
+
+**What worked:** retrieval raised the pass rate from 8/12 to 11/12 and every activity-based request that had a matching document got a sensible top pick. Guardrails caught every bad input. **What didn't:** exact word matching ("asleep" vs. "sleep") and confidence that is too high for contradictory requests. **What I learned:** the system is only as good as its knowledge base vocabulary, and a confidence score needs to measure disagreement, not just how strong each signal is on its own.
+
+## RAG Enhancement: Before and After
+
+The custom knowledge base (`data/knowledge.json`) is a second data source on top of the song catalog. Without it, VibeFinder can only react to literal genre or mood names. For example, "party with friends tonight" contains no genre or mood, so the baseline refuses it. With retrieval, the request matches the `party` document (edm, euphoric, energy 0.95) and the top pick becomes Neon Overdrive. Across the 12 evaluation cases, retrieval improved the pass rate from **8/12 to 11/12**.
 
 ## Reflection
 
-[**Model Card**](model_card.md)
+This project showed me that "AI" can be a small, explainable pipeline: retrieve the right context, use it to make a decision, and check the result. Most of my time went into the edges, like what to do when nothing is retrieved, how to stop bad input, and how to tell the user when the system isn't sure. Running a baseline next to the RAG version made the value of retrieval measurable instead of just a feeling.
 
-Building this showed me that a recommender is just a scoring rule plus a sort. Turning a user's taste into numbers (a genre, a mood, a target energy) and measuring how close each song is to those numbers is enough to produce results that feel personal. The explanations ("genre match (+2.0)") made it easy to see exactly why a song ranked where it did.
+The responsible-AI reflection (limitations, misuse, testing surprises, and AI collaboration) is in [model_card.md](model_card.md).
 
-It also showed me where bias comes from. The weights I picked decide what matters, and the catalog decides what is even possible. Most genres have only one song, so a metal fan gets one real match and then a pile of loosely related high-energy tracks. A real system with skewed data or heavy weights could quietly keep users in the same small bubble without them noticing.
+## Portfolio
+
+- **GitHub:** https://github.com/ajacob2022/applied-ai-system-project
+- **What this project says about me as an AI engineer:** I build AI features that can be checked. I prefer a simple system I can test, log, and explain over a black box, and I measure whether a feature actually helps (8/12 → 11/12) instead of assuming it does. I also document where my system fails, because knowing the limits is part of shipping something trustworthy.

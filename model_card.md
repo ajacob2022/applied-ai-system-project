@@ -2,7 +2,7 @@
 
 ## 1. Model Name
 
-**VibeFinder 1.0**
+**VibeFinder 2.0** (extends VibeFinder 1.0 with retrieval-augmented natural-language requests). Sections 2-9 describe the original scoring model, which 2.0 still uses. Sections 10-13 cover the 2.0 system.
 
 ---
 
@@ -208,3 +208,33 @@ How quickly the list falls back to "whatever has similar energy" once the genre 
 My biggest learning moment was seeing how much the weights control the results. Changing two numbers reshuffled the top 5 for every user. AI tools helped me brainstorm new songs for the CSV, suggest edge-case profiles, and explain the difference between `.sort()` (changes the list in place) and `sorted()` (returns a new list). I still had to double-check the outputs by running the code and checking the math by hand, for example confirming that the energy similarity never goes below zero since all energies are between 0 and 1.
 
 It surprised me that something this simple still "feels" like a real recommendation. Seeing reasons next to each song makes it seem smart, even though it's just adding up points. If I kept going, I would try a small collaborative-filtering version with fake listening histories and compare it to this content-based approach.
+
+---
+
+## 10. Limitations and Biases (VibeFinder 2.0)
+
+- **Vocabulary-limited retrieval.** The retriever only matches words that appear in `data/knowledge.json`. "help me fall asleep" fails because the document says "sleep," not "asleep." Users who describe music with slang, other languages, or less common words get refused more often.
+- **My taste is baked into the knowledge base.** I wrote the 15 vibe documents, so "party" means EDM and "heartbreak" means blues. Someone whose party music is reggaeton or whose sad music is country is pushed toward my assumptions.
+- **Tiny, uneven catalog.** 18 songs with most genres appearing once, so many requests get one strong match and four filler songs chosen only by energy.
+- **Overconfident on contradictions.** "sad metal" scores 0.77 confidence even though no song is both sad and metal, because the confidence score doesn't measure conflict between signals.
+- **Genre bias from 1.0 remains.** A genre match is still worth twice a mood match.
+
+## 11. Misuse and Prevention
+
+The risk is low since the system only recommends songs from a fixed local catalog, but it could be misused by sending very long or junk input to flood the logs, or by treating its confidence score as more reliable than it is. To prevent this, input is validated (empty, number-only, and requests over 300 characters are rejected), unknown requests are refused instead of guessed, every recommendation must come from the catalog (checked by a unit test), and answers below 0.5 confidence show a warning. Logs store only the query text and results, not any user identity. If this were connected to a real streaming service, I would also rate-limit requests and keep the knowledge base reviewed so it can't be edited to push certain artists.
+
+## 12. What Surprised Me While Testing Reliability
+
+- Retrieval made a bigger difference than I expected: the baseline refused 4 of 8 normal requests, and RAG got the pass rate from 8/12 to 11/12.
+- A single missing word form ("asleep") was enough to break a request that a person would find obvious.
+- The confidence score looked good on easy cases (0.99) but stayed high on contradictory ones like "sad metal" (0.77), which taught me that a confidence score is only as honest as what it measures.
+- "something loud" retrieved `party` and `angry` with exactly the same similarity (0.29), so ties are decided by document order, not meaning.
+
+## 13. Collaboration with AI
+
+I used an AI coding assistant to brainstorm how to add a RAG feature to VibeFinder, draft the retriever and evaluation script, and suggest edge-case test inputs. I ran every command myself and checked the outputs against the code.
+
+- **Suggestion I accepted:** use the retrieved documents to build the scoring profile (genre, mood, similarity-weighted energy) instead of just printing the documents next to a normal answer. This made retrieval actually change the recommendations, which the baseline vs. RAG comparison proves.
+- **Suggestion I did not accept as written:** the first idea was to send the request and retrieved songs to a hosted LLM API to write the final answer. I rejected it because it would need an API key, cost money, and give different text on every run, which makes results hard to reproduce and grade. I kept a local template answer that is built only from retrieved songs, so it can't invent a song.
+- **Where I had to correct things:** the first Mermaid diagram didn't render because an edge label with a decimal ("0.5") needed quotes, and the first evaluation run printed log warnings to the terminal until logging was routed to the log file.
+

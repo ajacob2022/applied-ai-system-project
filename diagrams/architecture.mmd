@@ -1,0 +1,21 @@
+flowchart TD
+    U[User natural-language request] --> G{Input guardrail<br/>validate_query}
+    G -- empty / too long / no words --> E[Error message]
+    G -- valid --> R[Retriever<br/>cosine similarity over data/knowledge.json]
+    KB[(Vibe knowledge base<br/>data/knowledge.json)] --> R
+    R --> P[Profile builder<br/>direct keywords + retrieved docs]
+    P -- no genre or mood found --> E
+    P --> S[Recommender<br/>score_song + recommend_songs]
+    CAT[(Song catalog<br/>data/songs.csv)] --> S
+    S --> C[Confidence scorer<br/>retrieval strength + match strength]
+    C --> A[Answer composer<br/>grounded in retrieved songs only]
+    A --> O[Top 5 songs with reasons, sources, confidence]
+    C -. "confidence below 0.5" .-> W[Low-confidence warning]
+    W --> O
+    R -.-> L[(logs/vibefinder.log)]
+    C -.-> L
+    G -.-> L
+    T[pytest unit tests] -. checks .-> R
+    T -. checks .-> G
+    EV[src/evaluate.py<br/>baseline vs RAG harness] -. checks .-> O
+    H[Human review of eval table] -. reviews .-> EV
